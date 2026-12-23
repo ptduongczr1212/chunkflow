@@ -175,13 +175,13 @@ const RAW_SEEDS: SeedDraft[] = [
   },
   {
     id: 'seed-16',
-    chunk: 'hang in there',
-    viPrompt: 'Biết là tuần này mệt lắm, ráng thêm chút nữa thôi là qua rồi!',
-    enExample: "I know this week has been rough, but hang in there — you're almost through it.",
-    viMeaning: 'cố gắng lên, đừng bỏ cuộc nhé',
+    chunk: "you've got this",
+    viPrompt: 'Đừng lo quá, bạn chuẩn bị kỹ lắm rồi — bạn làm được mà!',
+    enExample: "Don't stress too much, you've prepared well — you've got this!",
+    viMeaning: 'bạn làm được mà, cố lên nhé',
     topic: 'Cảm xúc',
     register: 'casual',
-    note: 'Câu động viên ngắn gọn, ấm áp trong giao tiếp hàng ngày.',
+    note: 'Câu động viên tự nhiên và phổ biến nhất trong giao tiếp hiện đại.',
   },
   {
     id: 'seed-17',
