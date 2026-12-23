@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest';
+import { exportChunksJson, parseImportedJson } from '../storage';
+import type { ChunkItem } from '../../types/chunk';
+
+const SAMPLE: ChunkItem[] = [
+  {
+    id: 'chunk-1',
+    chunk: 'ring a bell',
+    viPrompt: 'Tên người đó nghe quen quen nhưng tôi không nhớ rõ.',
+    enExample: "That name rings a bell, but I can't quite place it.",
+    viMeaning: 'nghe quen quen',
+    topic: 'Small talk',
+    register: 'casual',
+    note: 'Dùng khi nhớ mang máng',
+    createdAt: 1700000000000,
+    reviewCount: 1,
+    streak: 1,
+    intervalDays: 4,
+    nextReviewAt: 1700345600000,
+  },
+];
+
+describe('storage JSON export/import', () => {
+  it('round-trips valid ChunkFlow JSON export', () => {
+    const raw = exportChunksJson(SAMPLE);
+    const parsed = parseImportedJson(raw);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.chunks).toHaveLength(1);
+      expect(parsed.chunks[0].chunk).toBe('ring a bell');
+      expect(parsed.chunks[0].viPrompt).toBe(SAMPLE[0].viPrompt);
+    }
+  });
+
+  it('returns an error on malformed JSON without throwing', () => {
+    const parsed = parseImportedJson('{ not valid json');
+    expect(parsed.ok).toBe(false);
+  });
+
+  it('rejects payload missing required fields (chunk, viPrompt, enExample)', () => {
+    const parsed = parseImportedJson(
+      JSON.stringify({ chunks: [{ id: 'x', chunk: 'only chunk' }] })
+    );
+    expect(parsed.ok).toBe(false);
+  });
+});
