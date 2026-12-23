@@ -2,7 +2,7 @@ import type { ChunkItem, ExportPayload, Register } from '../types/chunk';
 
 export const STORAGE_KEY = 'chunkflow:chunks:v1';
 export const SEED_VERSION_KEY = 'chunkflow:seedVersion';
-export const CURRENT_SEED_VERSION = 3;
+export const CURRENT_SEED_VERSION = 4;
 
 const STARTER_STUDYING_IDS = new Set([
   'seed-21',
@@ -96,12 +96,30 @@ function sanitizeChunk(raw: unknown, fallbackTime: number): ChunkItem | null {
 }
 
 export function mergeNewSeedChunks(existing: ChunkItem[], seed: ChunkItem[]): ChunkItem[] {
-  const existingIds = new Set(existing.map((c) => c.id));
-  const existingChunks = new Set(existing.map((c) => c.chunk.toLowerCase().trim()));
+  const seedById = new Map(seed.map((s) => [s.id, s]));
+
+  // Refresh untouched seed items when their phrasing is improved, while preserving user progress & studying flag
+  const refreshedExisting = existing.map((item) => {
+    if (item.id.startsWith('seed-') && item.reviewCount === 0) {
+      const updated = seedById.get(item.id);
+      if (updated) {
+        return {
+          ...updated,
+          studying: item.studying,
+          createdAt: item.createdAt,
+          nextReviewAt: item.nextReviewAt,
+        };
+      }
+    }
+    return item;
+  });
+
+  const existingIds = new Set(refreshedExisting.map((c) => c.id));
+  const existingChunks = new Set(refreshedExisting.map((c) => c.chunk.toLowerCase().trim()));
   const additions = seed.filter(
     (item) => !existingIds.has(item.id) && !existingChunks.has(item.chunk.toLowerCase().trim())
   );
-  return additions.length > 0 ? [...additions, ...existing] : existing;
+  return additions.length > 0 ? [...additions, ...refreshedExisting] : refreshedExisting;
 }
 
 export function loadChunks(seed: ChunkItem[]): ChunkItem[] {
