@@ -12,6 +12,7 @@ const SAMPLE: ChunkItem[] = [
     topic: 'Small talk',
     register: 'casual',
     note: 'Dùng khi nhớ mang máng',
+    studying: true,
     createdAt: 1700000000000,
     reviewCount: 1,
     streak: 1,
@@ -54,5 +55,30 @@ describe('storage JSON export/import', () => {
     expect(merged).toHaveLength(2);
     expect(merged.find((c) => c.id === 'chunk-1')?.reviewCount).toBe(5);
     expect(merged.some((c) => c.id === 'seed-21')).toBe(true);
+  });
+
+  it('defaults studying=true for custom/reviewed chunks and false for untouched non-starter seeds on import', () => {
+    const raw = JSON.stringify([
+      {
+        id: 'seed-1',
+        chunk: 'snowed under',
+        viPrompt: 'Quá tải việc',
+        enExample: "I'm snowed under.",
+        reviewCount: 0,
+      },
+      {
+        id: 'chunk-custom',
+        chunk: 'touch base',
+        viPrompt: 'Liên lạc lại sau',
+        enExample: "Let's touch base.",
+        reviewCount: 0,
+      },
+    ]);
+    const parsed = parseImportedJson(raw);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.chunks.find((c) => c.id === 'seed-1')?.studying).toBe(false);
+      expect(parsed.chunks.find((c) => c.id === 'chunk-custom')?.studying).toBe(true);
+    }
   });
 });

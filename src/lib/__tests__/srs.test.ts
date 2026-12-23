@@ -18,6 +18,7 @@ function makeChunk(overrides: Partial<ChunkItem> = {}): ChunkItem {
     enExample: "To be honest, I've been snowed under with work lately.",
     topic: 'Công việc',
     register: 'casual',
+    studying: true,
     createdAt: BASE_NOW - 5 * DAY_MS,
     reviewCount: 0,
     streak: 0,

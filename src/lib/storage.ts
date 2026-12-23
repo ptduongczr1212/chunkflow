@@ -2,7 +2,15 @@ import type { ChunkItem, ExportPayload, Register } from '../types/chunk';
 
 export const STORAGE_KEY = 'chunkflow:chunks:v1';
 export const SEED_VERSION_KEY = 'chunkflow:seedVersion';
-export const CURRENT_SEED_VERSION = 2;
+export const CURRENT_SEED_VERSION = 3;
+
+const STARTER_STUDYING_IDS = new Set([
+  'seed-21',
+  'seed-22',
+  'seed-23',
+  'seed-24',
+  'seed-25',
+]);
 
 const VALID_REGISTERS = new Set<Register>(['casual', 'neutral', 'formal']);
 
@@ -64,6 +72,11 @@ function sanitizeChunk(raw: unknown, fallbackTime: number): ChunkItem | null {
   const note =
     typeof obj.note === 'string' && obj.note.trim() ? obj.note.trim() : undefined;
 
+  const studying =
+    typeof obj.studying === 'boolean'
+      ? obj.studying
+      : reviewCount > 0 || !id.startsWith('seed-') || STARTER_STUDYING_IDS.has(id);
+
   return {
     id,
     chunk,
@@ -73,6 +86,7 @@ function sanitizeChunk(raw: unknown, fallbackTime: number): ChunkItem | null {
     topic,
     register,
     note,
+    studying,
     createdAt,
     reviewCount,
     streak,

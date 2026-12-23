@@ -5,7 +5,7 @@ import { applyFluencyRating, isDue } from './lib/srs';
 import { loadChunks, saveChunks } from './lib/storage';
 import { Header, type ActiveTab } from './components/Header';
 import { PracticeView } from './components/PracticeView';
-import { LibraryView } from './components/LibraryView';
+import { LibraryView, type StatusFilter } from './components/LibraryView';
 import { ChunkModal } from './components/ChunkModal';
 import { BackupModal } from './components/BackupModal';
 import { Toast, type ToastState } from './components/Toast';
@@ -22,6 +22,7 @@ function getInitialTheme(): 'light' | 'dark' {
 export function App() {
   const [chunks, setChunks] = useState<ChunkItem[]>(() => loadChunks(SEED_CHUNKS));
   const [activeTab, setActiveTab] = useState<ActiveTab>('practice');
+  const [libraryFilter, setLibraryFilter] = useState<StatusFilter | undefined>(undefined);
   const [theme, setTheme] = useState<'light' | 'dark'>(getInitialTheme);
   const [chunkModalOpen, setChunkModalOpen] = useState(false);
   const [editingChunk, setEditingChunk] = useState<ChunkItem | null>(null);
@@ -80,13 +81,58 @@ export function App() {
     return Array.from(set);
   }, [chunks]);
 
-  const dueCount = useMemo(() => chunks.filter((c) => isDue(c)).length, [chunks]);
+  const dueCount = useMemo(
+    () => chunks.filter((c) => c.studying && isDue(c)).length,
+    [chunks]
+  );
 
   const handleRate = useCallback((id: string, rating: FluencyRating) => {
     setChunks((prev) =>
       prev.map((item) => (item.id === id ? applyFluencyRating(item, rating) : item))
     );
   }, []);
+
+  const handleToggleStudying = useCallback(
+    (target: ChunkItem) => {
+      const nextStudying = !target.studying;
+      const now = Date.now();
+      setChunks((prev) =>
+        prev.map((item) =>
+          item.id === target.id
+            ? {
+                ...item,
+                studying: nextStudying,
+                nextReviewAt: nextStudying ? Math.min(item.nextReviewAt, now) : item.nextReviewAt,
+              }
+            : item
+        )
+      );
+      showToast(
+        nextStudying
+          ? `Đã đưa “${target.chunk}” vào Đang học.`
+          : `Đã chuyển “${target.chunk}” về lại Kho.`
+      );
+    },
+    [showToast]
+  );
+
+  const handlePickNewBatch = useCallback(
+    (count = 5) => {
+      const now = Date.now();
+      const candidates = chunks.filter((c) => !c.studying).slice(0, count);
+      if (candidates.length === 0) return;
+      const pickedIds = new Set(candidates.map((c) => c.id));
+      setChunks((prev) =>
+        prev.map((item) =>
+          pickedIds.has(item.id)
+            ? { ...item, studying: true, nextReviewAt: now }
+            : item
+        )
+      );
+      showToast(`Đã thêm ${candidates.length} chunk mới vào danh sách Đang học.`);
+    },
+    [chunks, showToast]
+  );
 
   const handleSaveChunk = useCallback(
     (data: ChunkFormInput, editingId?: string) => {
@@ -100,6 +146,7 @@ export function App() {
         const created: ChunkItem = {
           id: `chunk-${now}-${Math.random().toString(36).slice(2, 7)}`,
           ...data,
+          studying: data.studying ?? true,
           createdAt: now,
           reviewCount: 0,
           streak: 0,
@@ -182,21 +229,27 @@ export function App() {
             topics={topics}
             shortcutsDisabled={modalOpen}
             onRate={handleRate}
+            onPickNewBatch={handlePickNewBatch}
             onOpenAdd={() => {
               setEditingChunk(null);
               setChunkModalOpen(true);
             }}
-            onGoLibrary={() => setActiveTab('library')}
+            onGoLibrary={(filter) => {
+              setLibraryFilter(filter);
+              setActiveTab('library');
+            }}
           />
         ) : (
           <LibraryView
             chunks={chunks}
             topics={topics}
+            initialStatusFilter={libraryFilter}
             onEdit={(chunk) => {
               setEditingChunk(chunk);
               setChunkModalOpen(true);
             }}
             onDelete={handleDeleteChunk}
+            onToggleStudying={handleToggleStudying}
             onOpenAdd={() => {
               setEditingChunk(null);
               setChunkModalOpen(true);

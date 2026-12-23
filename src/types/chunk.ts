@@ -13,6 +13,7 @@ export interface ChunkItem {
   topic: string;
   register: Register;
   note?: string;
+  studying: boolean;
   createdAt: number;
   reviewCount: number;
   streak: number;
@@ -28,6 +29,7 @@ export interface ChunkFormInput {
   topic: string;
   register: Register;
   note?: string;
+  studying?: boolean;
 }
 
 export interface ExportPayload {

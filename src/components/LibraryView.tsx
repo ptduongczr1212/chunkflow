@@ -1,5 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
+  BookmarkCheck,
+  BookmarkPlus,
   CheckCircle2,
   Clock,
   Pencil,
@@ -15,13 +17,15 @@ import { formatNextReview, getChunkStatus, isDue } from '../lib/srs';
 import { splitSentenceByChunk } from '../lib/highlight';
 import { isSpeechSupported, speakEnglish } from '../lib/speech';
 
-type StatusFilter = 'all' | 'due' | 'mastered';
+export type StatusFilter = 'all' | 'studying' | 'backlog' | 'mastered';
 
 interface LibraryViewProps {
   chunks: ChunkItem[];
   topics: string[];
+  initialStatusFilter?: StatusFilter;
   onEdit: (chunk: ChunkItem) => void;
   onDelete: (chunk: ChunkItem) => void;
+  onToggleStudying: (chunk: ChunkItem) => void;
   onOpenAdd: () => void;
 }
 
@@ -34,24 +38,32 @@ const REGISTER_LABEL: Record<ChunkItem['register'], string> = {
 export function LibraryView({
   chunks,
   topics,
+  initialStatusFilter,
   onEdit,
   onDelete,
+  onToggleStudying,
   onOpenAdd,
 }: LibraryViewProps) {
   const [query, setQuery] = useState('');
   const [selectedTopic, setSelectedTopic] = useState<string>('all');
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>(initialStatusFilter ?? 'all');
   const [speakingId, setSpeakingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (initialStatusFilter) {
+      setStatusFilter(initialStatusFilter);
+    }
+  }, [initialStatusFilter]);
 
   const speechAvailable = useMemo(() => isSpeechSupported(), []);
 
   const filteredChunks = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const now = Date.now();
     return chunks
       .filter((item) => {
         if (selectedTopic !== 'all' && item.topic !== selectedTopic) return false;
-        if (statusFilter === 'due' && !isDue(item, now)) return false;
+        if (statusFilter === 'studying' && !item.studying) return false;
+        if (statusFilter === 'backlog' && item.studying) return false;
         if (statusFilter === 'mastered' && getChunkStatus(item) !== 'mastered') return false;
         if (!q) return true;
         return (
@@ -63,14 +75,17 @@ export function LibraryView({
           item.topic.toLowerCase().includes(q)
         );
       })
-      .sort((a, b) => b.createdAt - a.createdAt);
+      .sort((a, b) => {
+        if (a.studying !== b.studying) return a.studying ? -1 : 1;
+        return b.createdAt - a.createdAt;
+      });
   }, [chunks, query, selectedTopic, statusFilter]);
 
   const stats = useMemo(() => {
-    const now = Date.now();
-    const due = chunks.filter((c) => isDue(c, now)).length;
+    const studying = chunks.filter((c) => c.studying).length;
+    const backlog = chunks.length - studying;
     const mastered = chunks.filter((c) => getChunkStatus(c) === 'mastered').length;
-    return { total: chunks.length, due, mastered };
+    return { total: chunks.length, studying, backlog, mastered };
   }, [chunks]);
 
   const handlePlay = (item: ChunkItem) => {
@@ -88,14 +103,14 @@ export function LibraryView({
             Kho Chunk & Collocation
           </h1>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            <span className="tabular-nums font-semibold text-[var(--text-primary)]">
-              {stats.total}
-            </span>{' '}
-            cụm đã lưu ·{' '}
             <span className="tabular-nums font-semibold text-[var(--color-primary)]">
-              {stats.due}
+              {stats.studying}
             </span>{' '}
-            cần ôn ·{' '}
+            đang học ·{' '}
+            <span className="tabular-nums font-semibold text-[var(--text-primary)]">
+              {stats.backlog}
+            </span>{' '}
+            chưa học ·{' '}
             <span className="tabular-nums font-semibold text-[var(--color-fluent)]">
               {stats.mastered}
             </span>{' '}
@@ -166,12 +181,13 @@ export function LibraryView({
           </div>
 
           {/* Status Filter */}
-          <div className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1">
+          <div className="inline-flex flex-wrap rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1">
             {(
               [
-                ['all', 'Tất cả'],
-                ['due', 'Cần ôn'],
-                ['mastered', 'Trôi chảy'],
+                ['all', `Tất cả (${stats.total})`],
+                ['studying', `Đang học (${stats.studying})`],
+                ['backlog', `Chưa học (${stats.backlog})`],
+                ['mastered', `Trôi chảy (${stats.mastered})`],
               ] as const
             ).map(([val, label]) => (
               <button
@@ -324,34 +340,57 @@ export function LibraryView({
                     <span className="rounded-md bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
                       {REGISTER_LABEL[item.register]}
                     </span>
+                    {item.studying && (
+                      <span
+                        className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
+                          status === 'mastered'
+                            ? 'text-[var(--color-fluent)]'
+                            : dueNow
+                              ? 'text-[var(--color-primary)]'
+                              : 'text-[var(--text-muted)]'
+                        }`}
+                      >
+                        {status === 'mastered' ? (
+                          <>
+                            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Trôi chảy</span>
+                          </>
+                        ) : status === 'new' ? (
+                          <>
+                            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Cần ôn</span>
+                          </>
+                        ) : (
+                          <>
+                            <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>{formatNextReview(item.nextReviewAt)}</span>
+                          </>
+                        )}
+                      </span>
+                    )}
                   </div>
 
-                  <span
-                    className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
-                      status === 'mastered'
-                        ? 'text-[var(--color-fluent)]'
-                        : dueNow
-                          ? 'text-[var(--color-primary)]'
-                          : 'text-[var(--text-muted)]'
+                  <button
+                    type="button"
+                    onClick={() => onToggleStudying(item)}
+                    className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition-colors cursor-pointer ${
+                      item.studying
+                        ? 'bg-[var(--color-primary)] text-white hover:bg-[var(--color-primary-hover)]'
+                        : 'border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:border-[var(--color-primary)] hover:text-[var(--color-primary)]'
                     }`}
                   >
-                    {status === 'mastered' ? (
+                    {item.studying ? (
                       <>
-                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Trôi chảy</span>
-                      </>
-                    ) : status === 'new' ? (
-                      <>
-                        <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Mới · Cần ôn</span>
+                        <BookmarkCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Đang học</span>
                       </>
                     ) : (
                       <>
-                        <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>{formatNextReview(item.nextReviewAt)}</span>
+                        <BookmarkPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Học từ này</span>
                       </>
                     )}
-                  </span>
+                  </button>
                 </div>
               </article>
             );

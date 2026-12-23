@@ -32,6 +32,7 @@ export function ChunkModal({
   const [customTopic, setCustomTopic] = useState('');
   const [register, setRegister] = useState<Register>('casual');
   const [note, setNote] = useState('');
+  const [studying, setStudying] = useState(true);
   const [errors, setErrors] = useState<FormErrors>({});
 
   const firstInputRef = useRef<HTMLInputElement>(null);
@@ -52,6 +53,7 @@ export function ChunkModal({
       }
       setRegister(editingChunk.register);
       setNote(editingChunk.note ?? '');
+      setStudying(editingChunk.studying);
     } else {
       setChunk('');
       setViPrompt('');
@@ -61,6 +63,7 @@ export function ChunkModal({
       setCustomTopic('');
       setRegister('casual');
       setNote('');
+      setStudying(true);
     }
     setErrors({});
     requestAnimationFrame(() => firstInputRef.current?.focus());
@@ -108,6 +111,7 @@ export function ChunkModal({
         topic: resolvedTopic,
         register,
         note: note.trim() || undefined,
+        studying,
       },
       editingChunk?.id
     );
@@ -358,6 +362,19 @@ export function ChunkModal({
               className="mt-1.5 h-11 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
             />
           </div>
+
+          {/* Studying Toggle */}
+          <label className="flex items-center gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-3 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={studying}
+              onChange={(e) => setStudying(e.target.checked)}
+              className="h-4 w-4 rounded accent-[var(--color-primary)] cursor-pointer"
+            />
+            <span className="text-sm font-medium text-[var(--text-primary)]">
+              Đưa vào danh sách <span className="font-semibold text-[var(--color-primary)]">Đang học</span> để luyện nói ngay
+            </span>
+          </label>
 
           {/* Footer Buttons */}
           <div className="flex items-center justify-end gap-2.5 border-t border-[var(--border-subtle)] pt-4">

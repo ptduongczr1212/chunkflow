@@ -18,15 +18,16 @@ import { isDue, sortPracticeQueue } from '../lib/srs';
 import { buildFirstLetterHint, splitSentenceByChunk } from '../lib/highlight';
 import { isSpeechSupported, speakEnglish, stopSpeech } from '../lib/speech';
 
-type PracticeScope = 'due' | 'all';
+type PracticeScope = 'studying-due' | 'studying-all' | 'vault';
 
 interface PracticeViewProps {
   chunks: ChunkItem[];
   topics: string[];
   shortcutsDisabled: boolean;
   onRate: (id: string, rating: FluencyRating) => void;
+  onPickNewBatch: (count?: number) => void;
   onOpenAdd: () => void;
-  onGoLibrary: () => void;
+  onGoLibrary: (filter?: 'all' | 'studying' | 'backlog' | 'mastered') => void;
 }
 
 const REGISTER_LABEL: Record<ChunkItem['register'], string> = {
@@ -40,10 +41,11 @@ export function PracticeView({
   topics,
   shortcutsDisabled,
   onRate,
+  onPickNewBatch,
   onOpenAdd,
   onGoLibrary,
 }: PracticeViewProps) {
-  const [scope, setScope] = useState<PracticeScope>('due');
+  const [scope, setScope] = useState<PracticeScope>('studying-due');
   const [selectedTopic, setSelectedTopic] = useState<string>('all');
   const [queueIds, setQueueIds] = useState<string[]>([]);
   const [initialQueueSize, setInitialQueueSize] = useState<number>(0);
@@ -61,7 +63,12 @@ export function PracticeView({
     return map;
   }, [chunks]);
 
-  const dueCountAll = useMemo(() => chunks.filter((c) => isDue(c)).length, [chunks]);
+  const studyingCount = useMemo(() => chunks.filter((c) => c.studying).length, [chunks]);
+  const dueStudyingCount = useMemo(
+    () => chunks.filter((c) => c.studying && isDue(c)).length,
+    [chunks]
+  );
+  const backlogCount = chunks.length - studyingCount;
 
   const buildQueue = useCallback(
     (nextScope: PracticeScope, nextTopic: string, shuffle = false) => {
@@ -71,8 +78,10 @@ export function PracticeView({
       let filtered = chunks.filter((c) =>
         nextTopic === 'all' ? true : c.topic === nextTopic
       );
-      if (nextScope === 'due') {
-        filtered = filtered.filter((c) => isDue(c, now));
+      if (nextScope === 'studying-due') {
+        filtered = filtered.filter((c) => c.studying && isDue(c, now));
+      } else if (nextScope === 'studying-all') {
+        filtered = filtered.filter((c) => c.studying);
       }
       const ordered = shuffle
         ? [...filtered].sort(() => Math.random() - 0.5)
@@ -88,11 +97,19 @@ export function PracticeView({
     [chunks]
   );
 
-  // Build initial queue when scope or topic changes, or when chunks first load
+  // Build initial queue when scope or topic changes
   useEffect(() => {
     buildQueue(scope, selectedTopic, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scope, selectedTopic]);
+
+  // Auto-populate queue if user just added/activated studying chunks while queue was empty
+  useEffect(() => {
+    if (queueIds.length === 0 && dueStudyingCount > 0 && scope === 'studying-due') {
+      buildQueue(scope, selectedTopic, false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [studyingCount]);
 
   // Clean up any deleted IDs from the active queue
   const activeQueue = useMemo(
@@ -208,28 +225,39 @@ export function PracticeView({
     <section className="mx-auto w-full max-w-2xl space-y-6">
       {/* Top Filter Controls */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1">
+        <div className="inline-flex flex-wrap rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1">
           <button
             type="button"
-            onClick={() => setScope('due')}
-            className={`min-h-[38px] rounded-lg px-3.5 text-sm font-medium transition-colors cursor-pointer ${
-              scope === 'due'
+            onClick={() => setScope('studying-due')}
+            className={`min-h-[38px] rounded-lg px-3 text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
+              scope === 'studying-due'
                 ? 'bg-[var(--color-primary-soft)] text-[var(--color-primary)] font-semibold'
                 : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
-            Cần ôn hôm nay ({dueCountAll})
+            Cần ôn ({dueStudyingCount})
           </button>
           <button
             type="button"
-            onClick={() => setScope('all')}
-            className={`min-h-[38px] rounded-lg px-3.5 text-sm font-medium transition-colors cursor-pointer ${
-              scope === 'all'
+            onClick={() => setScope('studying-all')}
+            className={`min-h-[38px] rounded-lg px-3 text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
+              scope === 'studying-all'
                 ? 'bg-[var(--color-primary-soft)] text-[var(--color-primary)] font-semibold'
                 : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
-            Tất cả ({chunks.length})
+            Đang học ({studyingCount})
+          </button>
+          <button
+            type="button"
+            onClick={() => setScope('vault')}
+            className={`min-h-[38px] rounded-lg px-3 text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
+              scope === 'vault'
+                ? 'bg-[var(--color-primary-soft)] text-[var(--color-primary)] font-semibold'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            Cả kho ({chunks.length})
           </button>
         </div>
 
@@ -291,35 +319,53 @@ export function PracticeView({
             <Sparkles className="h-7 w-7" aria-hidden="true" />
           </div>
           <h1 className="font-heading text-2xl font-bold text-[var(--text-primary)]">
-            {completedCount > 0 ? 'Hoàn thành phiên luyện nói!' : 'Hôm nay bạn đã ôn hết rồi'}
+            {completedCount > 0
+              ? 'Hoàn thành phiên luyện nói!'
+              : studyingCount === 0
+                ? 'Chưa có chunk nào trong danh sách Đang học'
+                : 'Hôm nay bạn đã ôn hết bộ Đang học'}
           </h1>
           <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-[var(--text-secondary)]">
             {completedCount > 0
-              ? `Bạn vừa luyện nói xong ${completedCount} chunk (${fluentCount} cụm bật ra trôi chảy). Hẹn gặp lại ở lần ôn tiếp theo.`
-              : 'Không còn chunk nào đến hạn ôn trong bộ lọc này. Bạn có thể chuyển sang ôn toàn bộ kho hoặc thêm cụm mới.'}
+              ? `Bạn vừa luyện nói xong ${completedCount} chunk (${fluentCount} cụm bật ra trôi chảy). Bạn có thể lấy thêm cụm mới từ kho hoặc nghỉ ngơi.`
+              : studyingCount === 0
+                ? 'Hãy chọn 5–10 cụm từ trong Kho Chunk đưa vào Đang học để tập trung luyện nói thật chắc từng đợt.'
+                : `Bộ Đang học (${studyingCount} cụm) đã ôn xong hôm nay. Bạn có thể lấy thêm 5 cụm mới từ kho hoặc ôn lại bộ đang học.`}
           </p>
 
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            {backlogCount > 0 && (
+              <button
+                type="button"
+                onClick={() => onPickNewBatch(5)}
+                className="inline-flex h-11 items-center gap-2 rounded-xl bg-[var(--color-primary)] px-5 text-sm font-semibold text-white transition-colors hover:bg-[var(--color-primary-hover)] cursor-pointer"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span>Lấy nhanh {Math.min(5, backlogCount)} chunk mới</span>
+              </button>
+            )}
+            {studyingCount > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (scope === 'studying-due') {
+                    setScope('studying-all');
+                  } else {
+                    buildQueue(scope, selectedTopic, true);
+                  }
+                }}
+                className="inline-flex h-11 items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 text-sm font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] cursor-pointer"
+              >
+                <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                <span>Ôn lại bộ Đang học</span>
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => {
-                if (scope === 'due') {
-                  setScope('all');
-                } else {
-                  buildQueue('all', selectedTopic, true);
-                }
-              }}
-              className="inline-flex h-11 items-center gap-2 rounded-xl bg-[var(--color-primary)] px-5 text-sm font-semibold text-white transition-colors hover:bg-[var(--color-primary-hover)] cursor-pointer"
-            >
-              <RefreshCw className="h-4 w-4" aria-hidden="true" />
-              <span>{scope === 'due' ? 'Luyện toàn bộ kho' : 'Luyện lại lượt mới'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={onGoLibrary}
+              onClick={() => onGoLibrary('backlog')}
               className="inline-flex h-11 items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 text-sm font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] cursor-pointer"
             >
-              <span>Xem Kho Chunk</span>
+              <span>Chọn từ Kho ({backlogCount} chưa học)</span>
             </button>
           </div>
         </div>

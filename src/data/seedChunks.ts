@@ -559,8 +559,17 @@ const RAW_SEEDS: SeedDraft[] = [
   },
 ];
 
+const INITIAL_STUDYING_IDS = new Set([
+  'seed-21',
+  'seed-22',
+  'seed-23',
+  'seed-24',
+  'seed-25',
+]);
+
 export const SEED_CHUNKS: ChunkItem[] = RAW_SEEDS.map((item, index) => ({
   ...item,
+  studying: INITIAL_STUDYING_IDS.has(item.id),
   createdAt: NOW - (RAW_SEEDS.length - index) * HOUR_MS,
   reviewCount: 0,
   streak: 0,
