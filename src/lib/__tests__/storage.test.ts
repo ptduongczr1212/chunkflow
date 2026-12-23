@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { exportChunksJson, parseImportedJson } from '../storage';
+import { exportChunksJson, mergeNewSeedChunks, parseImportedJson } from '../storage';
 import type { ChunkItem } from '../../types/chunk';
 
 const SAMPLE: ChunkItem[] = [
@@ -42,5 +42,17 @@ describe('storage JSON export/import', () => {
       JSON.stringify({ chunks: [{ id: 'x', chunk: 'only chunk' }] })
     );
     expect(parsed.ok).toBe(false);
+  });
+
+  it('merges new seed chunks without overwriting existing user progress', () => {
+    const existing = [{ ...SAMPLE[0], reviewCount: 5, streak: 3 }];
+    const newSeed: ChunkItem[] = [
+      { ...SAMPLE[0], reviewCount: 0, streak: 0 },
+      { ...SAMPLE[0], id: 'seed-21', chunk: 'the thing is' },
+    ];
+    const merged = mergeNewSeedChunks(existing, newSeed);
+    expect(merged).toHaveLength(2);
+    expect(merged.find((c) => c.id === 'chunk-1')?.reviewCount).toBe(5);
+    expect(merged.some((c) => c.id === 'seed-21')).toBe(true);
   });
 });

@@ -1,6 +1,8 @@
 import type { ChunkItem, ExportPayload, Register } from '../types/chunk';
 
 export const STORAGE_KEY = 'chunkflow:chunks:v1';
+export const SEED_VERSION_KEY = 'chunkflow:seedVersion';
+export const CURRENT_SEED_VERSION = 2;
 
 const VALID_REGISTERS = new Set<Register>(['casual', 'neutral', 'formal']);
 
@@ -79,18 +81,39 @@ function sanitizeChunk(raw: unknown, fallbackTime: number): ChunkItem | null {
   };
 }
 
+export function mergeNewSeedChunks(existing: ChunkItem[], seed: ChunkItem[]): ChunkItem[] {
+  const existingIds = new Set(existing.map((c) => c.id));
+  const existingChunks = new Set(existing.map((c) => c.chunk.toLowerCase().trim()));
+  const additions = seed.filter(
+    (item) => !existingIds.has(item.id) && !existingChunks.has(item.chunk.toLowerCase().trim())
+  );
+  return additions.length > 0 ? [...additions, ...existing] : existing;
+}
+
 export function loadChunks(seed: ChunkItem[]): ChunkItem[] {
   if (typeof window === 'undefined') return seed;
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return seed;
+    if (!raw) {
+      window.localStorage.setItem(SEED_VERSION_KEY, String(CURRENT_SEED_VERSION));
+      return seed;
+    }
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return seed;
     const now = Date.now();
     const valid = parsed
       .map((item) => sanitizeChunk(item, now))
       .filter((item): item is ChunkItem => item !== null);
-    return valid.length > 0 ? valid : seed;
+    if (valid.length === 0) return seed;
+
+    const savedSeedVersion = Number(window.localStorage.getItem(SEED_VERSION_KEY) ?? '1');
+    if (savedSeedVersion < CURRENT_SEED_VERSION) {
+      const merged = mergeNewSeedChunks(valid, seed);
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+      window.localStorage.setItem(SEED_VERSION_KEY, String(CURRENT_SEED_VERSION));
+      return merged;
+    }
+    return valid;
   } catch {
     return seed;
   }
